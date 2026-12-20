@@ -214,7 +214,12 @@ Helper bundles are named after the nyxt executable."
         (when (uiop:file-exists-p library)
           (setf (uiop:getenv "CL_CEF_LIBRARY") (uiop:native-namestring library)))
         (when (uiop:file-exists-p helper)
-          (setf (cef:subprocess-path interface) helper))
+          (setf (cef:subprocess-path interface) helper)
+          ;; The bundled helpers enter the macOS sandbox before loading CEF,
+          ;; so web content runs sandboxed, as in Chrome. NYXT_CEF_NO_SANDBOX=1
+          ;; turns it off for debugging.
+          (setf (cef:no-sandbox-p interface)
+                (equal (uiop:getenv "NYXT_CEF_NO_SANDBOX") "1")))
         (when (uiop:directory-exists-p resources)
           (setf (cef:resources-dir-path interface) resources))
         (when (uiop:directory-exists-p locales)

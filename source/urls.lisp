@@ -538,6 +538,35 @@ IPv4 rewrite of a numeric host."
         (let ((host (quri:uri-host url)))
           (or (dotted-ipv4-integer host) host)))))
 
+(defvar *lisp-url-key* nil
+  "Process ID and random key that every `lisp' URL must carry, or NIL.
+Web pages can request `lisp' URLs, so a callback runs only when its URL has the
+key. Pages cannot read internal pages, which are the only place it appears.
+The key is made in the running process, never in the build that dumps the
+image, so it is not shared between installations.")
+
+(defun lisp-url-key ()
+  "Return the random key of this Nyxt process as a hexadecimal string."
+  (let ((pid #+sbcl (sb-unix:unix-getpid) #-sbcl 0))
+    (unless (eql pid (car *lisp-url-key*))
+      (let ((bytes (make-array 16 :element-type '(unsigned-byte 8))))
+        (with-open-file (in #p"/dev/urandom" :element-type '(unsigned-byte 8))
+          (unless (= (read-sequence bytes in) (length bytes))
+            (error "Could not read a key from /dev/urandom.")))
+        (setf *lisp-url-key*
+              (cons pid (ironclad:byte-array-to-hex-string bytes)))))
+    (cdr *lisp-url-key*)))
+
+(defun lisp-url-key-p (string)
+  "Return non-nil when STRING is this process's `lisp' URL key."
+  (and (stringp string)
+       (every (lambda (char) (< (char-code char) 128)) string)
+       (let ((key (lisp-url-key)))
+         (and (= (length string) (length key))
+              (ironclad:constant-time-equal
+               (ironclad:ascii-string-to-byte-array string)
+               (ironclad:ascii-string-to-byte-array key))))))
+
 (export-always 'lisp-url)
 (-> lisp-url (&rest t &key (:id string)
               (:buffer t)
@@ -558,7 +587,8 @@ IPv4 rewrite of a numeric host."
                  :host "callback"
                  :path (uiop:strcat "/" id)
                  :query `(,@(when title `(("title" . ,title)))
-                          ("buffer" . ,(id buffer)))))
+                          ("buffer" . ,(id buffer))
+                          ("key" . ,(lisp-url-key)))))
 
 (export-always 'nyxt/ps::lisp-eval :nyxt/ps)
 (ps:defpsmacro nyxt/ps::lisp-eval ((&key buffer title id) &body body)
@@ -594,7 +624,11 @@ requests."
                           (quri:uri-error () nil)))
                   (request-id (lisp-request-id %url))
                   (query (quri:uri-query-params %url))
-                  (buffer-id (parse-buffer-id (assoc-value query "buffer" :test 'equal)))
+                  (buffer-id (if (lisp-url-key-p (assoc-value query "key" :test 'equal))
+                                 (parse-buffer-id (assoc-value query "buffer" :test 'equal))
+                                 (progn (log:warn "Rejected lisp URL ~a: missing or wrong key."
+                                                  request-id)
+                                        nil)))
                   (buffer (find buffer-id
                                 (internal-buffer-list :all t)
                                 :key 'id)))
