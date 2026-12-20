@@ -622,8 +622,11 @@ requests."
                   (query (quri:uri-query-params %url))
                   (buffer-id (if (lisp-url-key-p (assoc-value query "key" :test 'equal))
                                  (parse-buffer-id (assoc-value query "buffer" :test 'equal))
-                                 (progn (log:warn "Rejected lisp URL ~a: missing or wrong key."
-                                                  request-id)
+                                 ;; Debug, not warn: any web page can send
+                                 ;; these, and warnings are echoed with a
+                                 ;; backtrace.
+                                 (progn (log:debug "Rejected lisp URL ~a: missing or wrong key."
+                                                   request-id)
                                         nil)))
                   (buffer (find buffer-id
                                 (internal-buffer-list :all t)
