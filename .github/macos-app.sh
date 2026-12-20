@@ -63,7 +63,7 @@ if [ -z "${CEF_ROOT:-}" ]; then
         tag=$(printf '%s' "$CEF_VERSION" | sed 's/+/%2B/g')
         file=$(printf '%s' "${name}.tar.bz2" | sed 's/+/%2B/g')
         curl -fL --retry 3 -o "$archive" \
-            "https://github.com/atlas-engineer/cef/releases/download/${tag}/${file}"
+            "https://github.com/${CEF_REPO:-atlas-engineer/cef}/releases/download/${tag}/${file}"
     fi
     if [ -z "$CEF_SHA1" ]; then
         printf '%s\n' "CEF_SHA1 is not set for ${name}." >&2
@@ -226,8 +226,12 @@ fi
 helper_bin="$work/cl-cef-helper"
 cp -f "$helper_src" "$helper_bin"
 chmod 755 "$helper_bin"
-retarget_framework "$helper_bin" \
-    "@executable_path/../../../Chromium Embedded Framework.framework/Chromium Embedded Framework"
+# A sandbox-capable helper loads the framework at runtime (from the same
+# relative path) and does not link it, so there is nothing to retarget.
+if otool -L "$helper_bin" | grep -q 'Chromium Embedded Framework'; then
+    retarget_framework "$helper_bin" \
+        "@executable_path/../../../Chromium Embedded Framework.framework/Chromium Embedded Framework"
+fi
 
 write_helper() {
     suffix_name=$1

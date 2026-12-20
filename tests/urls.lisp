@@ -138,7 +138,29 @@
                                   do (sleep 0.02)
                                   finally (return t))))
              (assert-true (member :titled ran))
-             (assert-true (member :untitled ran)))
+             (assert-true (member :untitled ran))
+             ;; A page that guesses the callback id and buffer, but not the
+             ;; per-process key, must not run the callback.
+             (let* ((forged (nyxt::lisp-url :id "cb-forged"
+                                            :buffer internal-buf
+                                            :callback (lambda () (push :forged ran))))
+                    (no-key (quri:copy-uri
+                             forged
+                             :query (remove "key" (quri:uri-query-params forged)
+                                            :key #'car :test #'string=)))
+                    (wrong-key (quri:copy-uri
+                                forged
+                                :query (substitute-if
+                                        (cons "key" (make-string 32 :initial-element #\0))
+                                        (lambda (pair) (string= (car pair) "key"))
+                                        (quri:uri-query-params forged)))))
+               (assert-true (nyxt::lisp-url-key-p
+                             (alex:assoc-value (quri:uri-query-params forged) "key"
+                                               :test #'string=)))
+               (funcall scheme-fn (quri:render-uri no-key))
+               (funcall scheme-fn (quri:render-uri wrong-key))
+               (sleep 0.2)
+               (assert-false (member :forged ran))))
            (let* ((nil-title nil)
                   (html (spinneret:with-html-string
                           (:nbutton :buffer internal-buf
